@@ -1,0 +1,113 @@
+# HOPE AI Hosting — Network Policies (Zero-Trust)
+# All inter-service traffic is mTLS encrypted via Istio
+# Calico network policies enforce namespace isolation
+
+# ============================================================
+# Default Deny — All namespaces start with deny-all
+# ============================================================
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: ai-core
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+  - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: gag
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+  - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: finance
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+  - Egress
+---
+# ============================================================
+# Moderation Service — Allow from ingress + Redis only
+# ============================================================
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: moderation-allow
+  namespace: gag
+spec:
+  podSelector:
+    matchLabels:
+      app: moderation
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          purpose: ingress
+      ports:
+      - protocol: TCP
+        port: 80
+  egress:
+  - to:
+    - namespaceSelector: {}
+      podSelector:
+        matchLabels:
+          app: redis
+    ports:
+    - protocol: TCP
+      port: 6379
+  - to: []  # Allow outbound to model hub
+    ports:
+    - protocol: TCP
+      port: 443
+---
+# ============================================================
+# Finance Namespace — Strict isolation, SOC-2 compliant
+# ============================================================
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: finance-strict
+  namespace: finance
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          purpose: ingress
+    - namespaceSelector:
+        matchLabels:
+          domain: identity
+    ports:
+    - protocol: TCP
+      port: 5000
+  egress:
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          purpose: observability
+    ports:
+    - protocol: TCP
+      port: 9090
+  - to: []
+    ports:
+    - protocol: TCP
+      port: 5432  # PostgreSQL

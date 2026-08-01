@@ -1,0 +1,170 @@
+# HOPE AI Hosting — docker-compose.yml (dev sandbox)
+# Thimothism Universal Kingdom | Clean Genuine Technologies (CGT)
+# Author: Thimothy Abraham (T-DRIVEN)
+# LOLY Mandate: Love Others Like You — primary code-gate for all services
+
+version: "3.8"
+
+services:
+  # ============================================================
+  # API Gateway (Kong) — Central routing, rate-limiting
+  # ============================================================
+  kong:
+    image: kong:3.3
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /usr/local/kong/declarative/kong.yml
+      KONG_PROXY_LISTEN: "0.0.0.0:8000, 0.0.0.0:8443 ssl"
+      KONG_ADMIN_LISTEN: "0.0.0.0:8001"
+    ports:
+      - "80:8000"
+      - "443:8443"
+      - "8001:8001"
+    volumes:
+      - ./kong/kong.yml:/usr/local/kong/declarative/kong.yml
+    networks: [hopenet]
+    restart: unless-stopped
+
+  # ============================================================
+  # Core AI Inference (NVIDIA Triton) — Model serving
+  # ============================================================
+  triton:
+    image: nvcr.io/nvidia/tritonserver:24.03-py3
+    command: tritonserver --model-repository=/models --strict-model-config=false
+    volumes:
+      - ./models:/models
+    ports:
+      - "8000:8000"
+      - "8001:8001"
+      - "8002:8002"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    networks: [hopenet]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/v2/health/ready"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ============================================================
+  # Content Moderation Service (FastAPI + Transformers)
+  # ============================================================
+  moderation:
+    build: ./services/moderation
+    environment:
+      - MODEL_NAME=cardiffnlp/twitter-roberta-base-sentiment
+      - GPU_DEVICE=0
+      - LOG_LEVEL=info
+    ports:
+      - "8080:80"
+    depends_on:
+      - redis
+    networks: [hopenet]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ============================================================
+  # PostgreSQL — Transactional database
+  # ============================================================
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: hope
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-secretpassword}
+      POSTGRES_DB: hope_ai
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    ports:
+      - "5432:5432"
+    networks: [hopenet]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hope -d hope_ai"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ============================================================
+  # Redis — Caching & session store
+  # ============================================================
+  redis:
+    image: redis:7-alpine
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru --appendonly yes
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks: [hopenet]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ============================================================
+  # Varnish — Edge cache / CDN layer
+  # ============================================================
+  varnish:
+    image: varnish:7.3
+    volumes:
+      - ./scripts/default.vcl:/etc/varnish/default.vcl
+    ports:
+      - "6081:80"
+    depends_on:
+      - moderation
+    networks: [hopenet]
+    restart: unless-stopped
+
+  # ============================================================
+  # Prometheus — Metrics collection
+  # ============================================================
+  prometheus:
+    image: prom/prometheus:latest
+    volumes:
+      - ./scripts/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+    networks: [hopenet]
+    restart: unless-stopped
+
+  # ============================================================
+  # Grafana — Dashboards & visualization
+  # ============================================================
+  grafana:
+    image: grafana/grafana:latest
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
+      - GF_USERS_ALLOW_SIGN_UP=false
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks: [hopenet]
+    restart: unless-stopped
+
+networks:
+  hopenet:
+    driver: bridge
+    name: hope-ai-network
+
+volumes:
+  db_data:
+  redis_data:
+  prometheus_data:
+  grafana_data:

@@ -1,0 +1,157 @@
+# HOPE AI Hosting — Kong API Gateway Declarative Config
+# Routes all domain namespaces through a single gateway
+# LOLY Mandate: All routes prioritize human well-being
+
+_format_version: "3.0"
+
+services:
+  # ============================================================
+  # Core AI API — .ai.core namespace
+  # ============================================================
+  - name: ai-core-service
+    url: http://triton:8000
+    routes:
+      - name: ai-core-route
+        hosts: ["api.ai.core", "ml.ai.core"]
+        paths: ["/v2", "/models", "/infer"]
+        strip_path: false
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 1000
+          hour: 50000
+      - name: cors
+        config:
+          origins: ["*"]
+          methods: ["GET", "POST", "OPTIONS"]
+          headers: ["Authorization", "Content-Type"]
+
+  # ============================================================
+  # Content Moderation — .gag namespace
+  # ============================================================
+  - name: moderation-service
+    url: http://moderation:80
+    routes:
+      - name: moderation-route
+        hosts: ["moderate.gag", "stream.gag", "memes.gag"]
+        paths: ["/moderate", "/health"]
+        strip_path: false
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 500
+          hour: 20000
+      - name: request-transformer
+        config:
+          add:
+            headers: ["X-HOPE-Domain:gag", "X-LOLY-Active:true"]
+
+  # ============================================================
+  # Enterprise Integration — .gap namespace
+  # ============================================================
+  - name: gap-service
+    url: http://gap-app:3000
+    routes:
+      - name: gap-route
+        hosts: ["erp.gap", "crm.gap", "workflow.gap"]
+        strip_path: false
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 2000
+      - name: key-auth
+        config:
+          key_names: ["apikey"]
+
+  # ============================================================
+  # Governance & Advisory — .gac / .gab namespace
+  # ============================================================
+  - name: governance-service
+    url: http://governance-app:3000
+    routes:
+      - name: governance-route
+        hosts: ["board.gac", "forum.gab", "council.gac"]
+        strip_path: false
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 1000
+
+  # ============================================================
+  # Identity & Auth — .otp / .tucb namespace
+  # ============================================================
+  - name: identity-service
+    url: http://auth-service:4000
+    routes:
+      - name: identity-route
+        hosts: ["login.otp", "verify.tucb", "auth.tucb"]
+        paths: ["/auth", "/verify", "/token"]
+        strip_path: false
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 100
+          hour: 1000
+      - name: jwt
+        config:
+          secret_is_base64: true
+          algorithm: HS256
+
+  # ============================================================
+  # Financial Services — .hs / .bank / .finance namespace
+  # ============================================================
+  - name: finance-service
+    url: http://finance-app:5000
+    routes:
+      - name: finance-route
+        hosts: ["pay.hs", "ledger.hpls", "invest.bank", "audit.finance"]
+        strip_path: false
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 500
+      - name: key-auth
+      - name: cors
+        config:
+          origins: ["https://www.gov.tuk", "https://www.gov.core"]
+
+  # ============================================================
+  # Utility APIs — .tuic / .tup / .tuidl namespace
+  # ============================================================
+  - name: utility-service
+    url: http://utility-app:6000
+    routes:
+      - name: utility-route
+        hosts: ["data.tuic", "queue.tup", "stream.tuidl"]
+        strip_path: false
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 5000
+
+  # ============================================================
+  # TUK Knowledge Base — .thimothism.tuk namespace
+  # ============================================================
+  - name: knowledge-service
+    url: http://wiki-app:3000
+    routes:
+      - name: knowledge-route
+        hosts: ["wiki.thimothism.tuk", "docs.thimothism.tuk"]
+        strip_path: false
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 2000
+
+# ============================================================
+# Global Plugins
+# ============================================================
+plugins:
+  - name: prometheus
+    config:
+      status_code_metrics: true
+      latency_metrics: true
+  - name: file-log
+    config:
+      path: /usr/local/kong/logs/hope-ai.log
+      reopen: true

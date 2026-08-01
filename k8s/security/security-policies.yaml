@@ -1,0 +1,124 @@
+# HOPE AI Hosting — Security Policies (OPA / Falco)
+# Zero-trust runtime security under the Thimothism Doctrine
+# LOLY Mandate: All security policies prioritize human protection
+
+# ============================================================
+# OPA Gatekeeper Policy — Enforce LOLY mandate label
+# ============================================================
+apiVersion: templates.gatekeeper.sh/v1
+kind: ConstraintTemplate
+metadata:
+  name: k8srequirelolymandate
+spec:
+  crd:
+    spec:
+      names:
+        kind: K8sRequireLOLYMandate
+      validation:
+        openAPIV3Schema:
+          type: object
+          properties:
+            labelKey:
+              type: string
+  targets:
+  - target: admission.k8s.gatekeeper.sh
+    rego: |
+      package k8srequirelolymandate
+
+      violation[{"msg": msg}] {
+        not has_loly_label(input.review.object)
+        msg := sprintf("LOLY mandate label is required: %v", [input.review.object.metadata.name])
+      }
+
+      has_loly_label(obj) {
+        obj.metadata.labels["loly-mandate"] == "true"
+      }
+---
+apiVersion: constraints.gatekeeper.sh/v1beta1
+kind: K8sRequireLOLYMandate
+metadata:
+  name: require-loly-mandate
+spec:
+  match:
+    kinds:
+    - apiGroups: ["apps"]
+      kinds: ["Deployment"]
+    - apiGroups: [""]
+      kinds: ["Pod"]
+  parameters:
+    labelKey: "loly-mandate"
+---
+# ============================================================
+# OPA Policy — Enforce TLS on all ingresses
+# ============================================================
+apiVersion: templates.gatekeeper.sh/v1
+kind: ConstraintTemplate
+metadata:
+  name: k8srequiretls
+spec:
+  crd:
+    spec:
+      names:
+        kind: K8sRequireTLS
+  targets:
+  - target: admission.k8s.gatekeeper.sh
+    rego: |
+      package k8srequiretls
+
+      violation[{"msg": msg}] {
+        is_ingress(input.review.object)
+        not has_tls(input.review.object)
+        msg := "All ingresses must have TLS configured"
+      }
+
+      is_ingress(obj) {
+        obj.kind == "Ingress"
+      }
+
+      has_tls(obj) {
+        count(obj.spec.tls) > 0
+      }
+---
+apiVersion: constraints.gatekeeper.sh/v1beta1
+kind: K8sRequireTLS
+metadata:
+  name: require-tls-ingress
+spec:
+  match:
+    kinds:
+    - apiGroups: ["networking.k8s.io"]
+      kinds: ["Ingress"]
+---
+# ============================================================
+# Falco Runtime Security Rules
+# ============================================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: falco-custom-rules
+  namespace: monitoring
+data:
+  hope_ai_rules.yaml: |
+    - macro: hope_ai_namespace
+      condition: k8s.ns.name in (ai-core, gag, gap, governance, identity, finance, utility, knowledge)
+
+    - rule: Unauthorized Process in HOPE AI Namespace
+      desc: Detect unauthorized process execution in HOPE AI namespaces
+      condition: spawned_process and hope_ai_namespace and not proc.name in (python, uvicorn, gunicorn, nginx, node, postgres, redis-server)
+      output: "Unauthorized process in HOPE AI namespace: %proc.name in %k8s.ns.name (user=%user.name)"
+      priority: WARNING
+      tags: [hope-ai, loly, security]
+
+    - rule: LOLY Mandate Violation
+      desc: Detect when LOLY mandate enforcement is bypassed
+      condition: evt.type in (write, modify) and fd.name contains "loly" and evt.dir = < and not proc.name in (python, uvicorn, gunicorn)
+      output: "Potential LOLY mandate bypass: %proc.name modified %fd.name"
+      priority: CRITICAL
+      tags: [hope-ai, loly, critical]
+
+    - rule: Unauthorized Data Access in Finance
+      desc: Detect unauthorized access to financial data
+      condition: open_read and hope_ai_namespace and k8s.ns.name = finance and not proc.name in (postgres, python, node)
+      output: "Unauthorized access to finance data: %proc.name accessed %fd.name"
+      priority: CRITICAL
+      tags: [hope-ai, finance, compliance]

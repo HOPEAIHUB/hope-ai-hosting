@@ -1,0 +1,106 @@
+# HOPE AI Hosting — Observability Stack
+# Prometheus + Grafana + ServiceMonitor for all namespaces
+# LOLY Mandate: Transparency — all metrics visible to citizens via RILIR
+
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: moderation-monitor
+  namespace: gag
+  labels:
+    app: moderation
+    domain: gag
+spec:
+  selector:
+    matchLabels:
+      app: moderation
+  endpoints:
+  - port: http
+    path: /metrics
+    interval: 15s
+    scrapeTimeout: 10s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: kong-monitor
+  namespace: monitoring
+  labels:
+    app: kong
+spec:
+  selector:
+    matchLabels:
+      app: kong
+  endpoints:
+  - port: metrics
+    path: /metrics
+    interval: 15s
+---
+# ============================================================
+# Prometheus Alert Rules
+# ============================================================
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: hope-ai-alerts
+  namespace: monitoring
+  labels:
+    prometheus: kube-prometheus
+spec:
+  groups:
+  - name: hope-ai-hosting
+    rules:
+    # High latency alert
+    - alert: HighRequestLatency
+      expr: |
+        histogram_quantile(0.99,
+          rate(http_request_duration_seconds_bucket[5m])
+        ) > 0.1
+      for: 10m
+      labels:
+        severity: warning
+        loly: "true"
+      annotations:
+        summary: "Request latency above 100ms"
+        description: "99th percentile latency > 100ms on {{ $labels.service }}"
+    # High CPU alert
+    - alert: HighCPU
+      expr: |
+        avg(rate(container_cpu_usage_seconds_total[5m]) * 100) by (namespace, pod) > 80
+      for: 10m
+      labels:
+        severity: warning
+      annotations:
+        summary: "CPU usage above 80%"
+        description: "Pod {{ $labels.pod }} in {{ $labels.namespace }} above 80% CPU"
+    # GPU underutilization
+    - alert: GPUUnderutilized
+      expr: |
+        avg(DCgm_gpu_utilization) < 30
+      for: 30m
+      labels:
+        severity: info
+      annotations:
+        summary: "GPU underutilized"
+        description: "GPU utilization below 30% — consider scaling down"
+    # Moderation service down
+    - alert: ModerationDown
+      expr: |
+        up{app="moderation"} == 0
+      for: 2m
+      labels:
+        severity: critical
+        loly: "true"
+      annotations:
+        summary: "Moderation service unavailable"
+        description: "HOPE AI Moderation is down — LOLY mandate enforcement at risk"
+    # LOLY mandate inactive
+    - alert: LOLYMandateInactive
+      expr: |
+        hope_ai_loly_mandate_active == 0
+      for: 1m
+      labels:
+        severity: critical
+      annotations:
+        summary: "LOLY Mandate Inactive"
+        description: "Love Others Like You mandate is not enforced on {{ $labels.service }}"

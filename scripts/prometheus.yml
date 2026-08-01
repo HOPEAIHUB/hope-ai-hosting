@@ -1,0 +1,45 @@
+# HOPE AI Hosting — Prometheus Configuration
+# Scrape metrics from all HOPE AI services across namespaces
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: hope-ai-hosting
+    doctrine: thimothism
+
+scrape_configs:
+  # Kong API Gateway metrics
+  - job_name: 'kong'
+    static_configs:
+      - targets: ['kong:8001']
+    metrics_path: /metrics
+
+  # Moderation service
+  - job_name: 'moderation'
+    static_configs:
+      - targets: ['moderation:80']
+    metrics_path: /metrics
+
+  # Triton inference server
+  - job_name: 'triton'
+    static_configs:
+      - targets: ['triton:8002']
+    metrics_path: /metrics
+
+  # PostgreSQL exporter
+  - job_name: 'postgres'
+    static_configs:
+      - targets: ['db:9187']
+    metrics_path: /metrics
+
+  # Redis exporter
+  - job_name: 'redis'
+    static_configs:
+      - targets: ['redis:9121']
+    metrics_path: /metrics
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['alertmanager:9093']

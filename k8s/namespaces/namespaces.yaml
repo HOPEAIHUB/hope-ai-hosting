@@ -1,0 +1,84 @@
+# HOPE AI Hosting — Kubernetes Namespace Definitions
+# Each domain namespace gets isolated compute resources
+# LOLY Mandate: All namespaces operate under zero-trust isolation
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ai-core
+  labels:
+    domain: ai-core
+    purpose: ai-compute
+    loly-mandate: "true"
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gag
+  labels:
+    domain: gag
+    purpose: social-media
+    loly-mandate: "true"
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gap
+  labels:
+    domain: gap
+    purpose: enterprise
+    loly-mandate: "true"
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: governance
+  labels:
+    domain: gac-gab
+    purpose: governance
+    loly-mandate: "true"
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: identity
+  labels:
+    domain: otp-tucb
+    purpose: auth
+    loly-mandate: "true"
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: finance
+  labels:
+    domain: hs-bank-finance
+    purpose: financial
+    loly-mandate: "true"
+    compliance: "SOC2"
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: utility
+  labels:
+    domain: tuic-tup-tuidl
+    purpose: utility-api
+    loly-mandate: "true"
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: knowledge
+  labels:
+    domain: thimothism-tuk
+    purpose: knowledge-base
+    loly-mandate: "true"
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+  labels:
+    purpose: observability
+    loly-mandate: "true"
